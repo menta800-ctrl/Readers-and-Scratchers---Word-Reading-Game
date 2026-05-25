@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מגרדים וקוראים - סגנון פיקסאר</title>
+    <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #f0f7f4;
+            --border-color: #8dd3c7;
+        }
+
+        body { font-family: 'Rubik', sans-serif; background-color: var(--bg-color); margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        
+        .game-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 900px; width: 100%; }
+        @media (max-width: 768px) { .game-grid { grid-template-columns: repeat(2, 1fr); } }
+
+        .scratch-card-container { position: relative; aspect-ratio: 1 / 1; background-color: #fff; border: 4px solid var(--border-color); border-radius: 20px; overflow: hidden; box-shadow: 0 8px 16px rgba(0,0,0,0.1); }
+        
+        .card-under-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; }
+        .small-word { font-size: 1.35rem; font-weight: bold; color: #333; margin-bottom: 5px; }
+        .card-image { width: 90%; height: 80%; object-fit: contain; border-radius: 10px; }
+        
+        .scratch-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; cursor: pointer; z-index: 2; transition: opacity 0.5s ease; }
+        .scratch-canvas.revealed { opacity: 0; pointer-events: none; }
+        
+        .action-btn { display: block; margin: 30px auto; padding: 15px 40px; font-size: 1.4rem; font-weight: bold; color: #fff; background-color: #ff9f43; border: none; border-radius: 50px; cursor: pointer; transition: transform 0.2s, background-color 0.2s; }
+        .action-btn:hover { background-color: #ff8f23; transform: scale(1.05); }
+        .action-btn.highlight { animation: bounce 1.5s infinite; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    </style>
+</head>
+<body>
+
+    <h1>מגרדים וקוראים!</h1>
+    <div class="game-grid" id="gameGrid"></div>
+    <button class="action-btn" id="retryBtn" onclick="initGame()">משחק חדש</button>
+
+    <script>
+        // הרשימה המעודכנת עם הקישורים הישירים והמתוקנים לתמונות שלך
+        const wordsMasterList = [
+            { word: "רָשַׁם", img: "https://i.ibb.co/3mw3Yv5p/image.png" },
+            { word: "גָלַש", img: "https://i.ibb.co/PvQ9xJF5/image.png" },
+            { word: "בָּחַשׁ", img: "https://i.ibb.co/SDYTKfK0/image.png" },
+            { word: "קַשׁ", img: "https://i.ibb.co/xq1Q6Y4k/image.png" },
+            { word: "גַג", img: "https://i.ibb.co/dwkBDgJv/image.png" },
+            { word: "גַל", img: "https://i.ibb.co/4qwX5LL/image.png" },
+            { word: "מָחַק", img: "https://i.ibb.co/XxqFyMg3/image.png" },
+            { word: "מָרָק", img: "https://i.ibb.co/zTtTYw7C/image.png" },
+            { word: "גַלְגַל", img: "https://i.ibb.co/TxQsvVp7/image.png" },
+            { word: "בַּלָשׁ", img: "https://i.ibb.co/8gndBncL/image.png" },
+            { word: "לָשׁ", img: "https://i.ibb.co/cch6W8G5/image.png" },
+            { word: "וָו", img: "https://i.ibb.co/S4J6czPx/image.png" },
+            { word: "מָרַח", img: "https://i.ibb.co/bg7Q93F3/image.png" },
+            { word: "גַמָד", img: "https://i.ibb.co/TD0p2kVF/image.png" },
+            { word: "פַּח", img: "https://i.ibb.co/RGNjM859/image.png" },
+            { word: "חָלַם", img: "https://i.ibb.co/WpYxr3Qz/image.png" },
+            { word: "בָּרָק", img: "https://i.ibb.co/hx9CdZtm/image.png" },
+            { word: "קָשַׁר", img: "https://i.ibb.co/5h7gk3pz/image.png" },
+            { word: "דָם", img: "https://i.ibb.co/tTmmHzJw/image.png" },
+            { word: "לָק", img: "https://i.ibb.co/fVmYMH8c/image.png" },
+            { word: "חַם", img: "https://i.ibb.co/Pvb3373Z/image.png" },
+            { word: "קַלְמָר", img: "https://i.ibb.co/B2Cv78SG/image.png" },
+            { word: "קַר", img: "https://i.ibb.co/9zsPMYc/image.png" },
+            { word: "בַּד", img: "https://i.ibb.co/MDH6MDYD/image.png" },
+            { word: "לָחַם", img: "https://i.ibb.co/Y7RFwpdF/image.png" },
+            { word: "גָמָל", img: "https://i.ibb.co/YF2DdV0s/image.png" },
+            { word: "דָג", img: "https://i.ibb.co/v6k8ZmKT/image.png" },
+            { word: "קַבַּבּ", img: "https://i.ibb.co/ZpDwyBST/image.png" },
+            { word: "פַּרפַּר", img: "https://i.ibb.co/Mxzgn89K/image.png" }
+        ];
+
+        let revealedCount = 0;
+
+        function initGame() {
+            revealedCount = 0;
+            document.getElementById('retryBtn').classList.remove('highlight');
+            const grid = document.getElementById('gameGrid');
+            grid.innerHTML = '';
+            const selected = [...wordsMasterList].sort(() => 0.5 - Math.random()).slice(0, 6);
+
+            selected.forEach(item => {
+                const container = document.createElement('div');
+                container.className = 'scratch-card-container';
+                container.innerHTML = `
+                    <div class="card-under-layer">
+                        <div class="small-word">${item.word}</div>
+                        <img class="card-image" src="${item.img}" onerror="this.src='https://placehold.co/200?text=Pixar+Style'">
+                    </div>
+                    <canvas class="scratch-canvas"></canvas>
+                `;
+                grid.appendChild(container);
+                setupScratchCard(container.querySelector('canvas'), item.word);
+            });
+        }
+
+        function setupScratchCard(canvas, word) {
+            const ctx = canvas.getContext('2d');
+            canvas.width = 300; canvas.height = 300;
+            ctx.fillStyle = '#b3cde3'; ctx.fillRect(0, 0, 300, 300);
+            
+            // הגדרת פונט מוקפדת כדי שייראה זהה בדיוק למילה הקטנה
+            ctx.font = '700 45px "Rubik", sans-serif'; 
+            ctx.fillStyle = '#333333';
+            ctx.textAlign = 'center'; 
+            ctx.textBaseline = 'middle';
+            ctx.fillText(word, 150, 150);
+            
+            let isDrawing = false;
+            let isRevealed = false;
+            let scratchCounter = 0;
+            
+            function scratch(x, y) {
+                if (isRevealed) return;
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.beginPath(); 
+                ctx.arc(x, y, 25, 0, Math.PI*2); 
+                ctx.fill();
+                
+                // בדיקת אחוזי חשיפה פעם ב-5 תנועות כדי לא להכביד על הדפדפן
+                scratchCounter++;
+                if (scratchCounter % 5 === 0) {
+                    checkReveal();
+                }
+            }
+
+            // פונקציה שבודקת כמה אחוז מהכרטיס כבר גורד
+            function checkReveal() {
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                let transparentPixels = 0;
+                for (let i = 3; i < imgData.data.length; i += 16) {
+                    if (imgData.data[i] === 0) transparentPixels++;
+                }
+                const totalSampled = imgData.data.length / 16;
+                
+                // אם גורדו יותר מ-50%, נחשוף את שאר הכרטיס
+                if (transparentPixels / totalSampled > 0.5) {
+                    isRevealed = true;
+                    canvas.classList.add('revealed');
+                    revealedCount++;
+                    
+                    // אם כולם נחשפו - מציגים אנימציה וכפתור לשחק שוב
+                    if (revealedCount === 6) {
+                        setTimeout(() => {
+                            confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 } });
+                            document.getElementById('retryBtn').classList.add('highlight');
+                        }, 500);
+                    }
+                }
+            }
+
+            // תמיכה בעכבר מחשב
+            canvas.addEventListener('mousedown', (e) => { isDrawing = true; scratch(e.offsetX, e.offsetY); });
+            canvas.addEventListener('mousemove', (e) => { if (isDrawing) scratch(e.offsetX, e.offsetY); });
+            window.addEventListener('mouseup', () => { isDrawing = false; });
+            
+            // תמיכה במגע בסמארטפון/טאבלט
+            canvas.addEventListener('touchstart', (e) => { 
+                isDrawing = true; 
+                const rect = canvas.getBoundingClientRect();
+                scratch(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top);
+                e.preventDefault();
+            }, { passive: false });
+            
+            canvas.addEventListener('touchmove', (e) => { 
+                if (isDrawing) {
+                    const rect = canvas.getBoundingClientRect();
+                    scratch(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top);
+                    e.preventDefault();
+                }
+            }, { passive: false });
+            
+            window.addEventListener('touchend', () => { isDrawing = false; });
+        }
+        
+        // ממתינים לטעינת הפונטים לפני ציור הקנבס, כדי שהפונטים יהיו זהים
+        document.fonts.ready.then(() => {
+            initGame();
+        });
+    </script>
+</body>
+</html>
